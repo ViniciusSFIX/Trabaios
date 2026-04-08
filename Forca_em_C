@@ -200,7 +200,7 @@ int main() {
     } else fclose(f);
 
     int escolha;
-    printf("=== Jogo da Forca ===\n1 - Cadastrar palavra\n2 - Jogar\nEscolha: ");
+    printf("-_-_-_- Jogo da Forca -_-_-_-\n1 - Cadastrar palavra\n2 - Jogar\nEscolha: ");
     scanf("%d", &escolha);
 
     if (escolha == 1) {
