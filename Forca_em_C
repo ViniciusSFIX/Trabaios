@@ -1,0 +1,229 @@
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+#include <ctype.h>
+
+typedef struct {
+    char *palavra;
+    char *tema;
+    char *dica;
+    int dificuldade;
+} Palavra;
+
+char* alocar_string(const char *origem) {
+    char *nova = (char*) malloc(strlen(origem) + 1);
+    if (!nova) {
+        printf("Erro de memoria!\n");
+        exit(1);
+    }
+    strcpy(nova, origem);
+    return nova;
+}
+
+Palavra** carregar_banco(const char *arq, int *n) {
+    FILE *file = fopen(arq, "r");
+    if (!file) return NULL;
+
+    Palavra **banco = NULL;
+    *n = 0;
+    char linha[256];
+
+    while (fgets(linha, sizeof(linha), file)) {
+        linha[strcspn(linha, "\n")] = 0;
+
+        char palavra[50], tema[30], dica[100];
+        int dif;
+
+        int campos = sscanf(linha, "%49[^|]|%29[^|]|%99[^|]|%d",
+                            palavra, tema, dica, &dif);
+
+        if (campos != 4 || dif < 1 || dif > 3) continue;
+
+        Palavra *p = (Palavra*) malloc(sizeof(Palavra));
+        if (!p) {
+            printf("Erro de memoria!\n");
+            fclose(file);
+            return banco;
+        }
+
+        p->palavra = alocar_string(palavra);
+        p->tema = alocar_string(tema);
+        p->dica = alocar_string(dica);
+        p->dificuldade = dif;
+
+      Palavra **temp = (Palavra**) realloc(banco, sizeof(Palavra*) * (*n + 1));
+
+        if (!temp) {
+            printf("Erro de memoria!\n");
+            fclose(file);
+            return banco;
+        }
+
+        banco = temp;
+        banco[*n] = p;
+        (*n)++;
+    }
+
+    fclose(file);
+    return banco;
+}
+
+void cadastrar(const char *arq) {
+    FILE *file = fopen(arq, "a");
+    if (!file) {
+        printf("Erro ao abrir arquivo!\n");
+        return;
+    }
+
+    char palavra[50], tema[30], dica[100];
+    int dif;
+
+    while (getchar() != '\n');
+
+    printf("Digite a palavra: ");
+    fgets(palavra, 50, stdin);
+    palavra[strcspn(palavra, "\n")] = 0;
+
+    printf("Digite o tema: ");
+    fgets(tema, 30, stdin);
+    tema[strcspn(tema, "\n")] = 0;
+
+    printf("Digite a dica: ");
+    fgets(dica, 100, stdin);
+    dica[strcspn(dica, "\n")] = 0;
+
+    do {
+        printf("Dificuldade (1 = facil, 2 = medio, 3 = dificil): ");
+        scanf("%d", &dif);
+        if (dif < 1 || dif > 3)
+            printf("Dificuldade invalida! Tente novamente.\n");
+    } while (dif < 1 || dif > 3);
+
+    fprintf(file, "%s|%s|%s|%d\n", palavra, tema, dica, dif);
+    fclose(file);
+    printf("Palavra cadastrada com sucesso!\n");
+}
+
+void mostrar_usadas(int usadas[26]) {
+    printf("Letras usadas: ");
+    for (int i = 0; i < 26; i++) {
+        if (usadas[i]) printf("%c ", 'a' + i);
+    }
+    printf("\n");
+}
+
+void jogar(Palavra *p) {
+    int tentativas = (p->dificuldade == 1) ? 8 : (p->dificuldade == 2 ? 6 : 4);
+    int tamanho = strlen(p->palavra);
+    char *descoberto = (char*) malloc(tamanho + 1);
+    int usadas[26] = {0};
+    int acertos = 0;
+
+    for (int i = 0; i < tamanho; i++) {
+        if (p->palavra[i] == ' ') {
+            descoberto[i] = ' ';
+            acertos++;
+        } else {
+            descoberto[i] = '_';
+        }
+    }
+    descoberto[tamanho] = '\0';
+
+    printf("\nTema: %s\nDica: %s\nDificuldade: %d\n", p->tema, p->dica, p->dificuldade);
+    printf("Voce tera %d tentativas.\n", tentativas);
+
+    while (tentativas > 0 && acertos < tamanho) {
+        printf("\nPalavra: %s\nTentativas restantes: %d\n", descoberto, tentativas);
+        mostrar_usadas(usadas);
+
+        char letra;
+        printf("Digite uma letra: ");
+        scanf(" %c", &letra);
+        letra = tolower(letra);
+
+        if (letra < 'a' || letra > 'z') {
+            printf("Digite apenas letras!\n");
+            continue;
+        }
+
+        if (usadas[letra - 'a']) {
+            printf("Voce ja usou essa letra!\n");
+            continue;
+        }
+
+        usadas[letra - 'a'] = 1;
+
+        int encontrou = 0;
+        for (int i = 0; i < tamanho; i++) {
+            if (tolower(p->palavra[i]) == letra && descoberto[i] == '_') {
+                descoberto[i] = p->palavra[i];
+                acertos++;
+                encontrou = 1;
+            }
+        }
+
+        if (!encontrou) {
+            tentativas--;
+            printf("Errou!\n");
+        }
+    }
+
+    if (acertos == tamanho)
+        printf("\nParabens! Voce acertou a palavra: %s\n", p->palavra);
+    else
+        printf("\nVoce perdeu! A palavra era: %s\n", p->palavra);
+
+    free(descoberto);
+}
+
+void liberar_banco(Palavra **banco, int n) {
+    for (int i = 0; i < n; i++) {
+        free(banco[i]->palavra);
+        free(banco[i]->tema);
+        free(banco[i]->dica);
+        free(banco[i]);
+    }
+    free(banco);
+}
+
+int main() {
+    srand(time(NULL));
+
+    const char *arquivo = "banco.txt";
+
+    FILE *f = fopen(arquivo, "r");
+    if (!f) {
+        f = fopen(arquivo, "w");
+        fclose(f);
+        printf("Arquivo '.txt' criado automaticamente.\n");
+    } else fclose(f);
+
+    int escolha;
+    printf("=== Jogo da Forca ===\n1 - Cadastrar palavra\n2 - Jogar\nEscolha: ");
+    scanf("%d", &escolha);
+
+    if (escolha == 1) {
+        cadastrar(arquivo);
+    } else if (escolha == 2) {
+        int n = 0;
+        Palavra **banco = carregar_banco(arquivo, &n);
+
+        if (!banco || n == 0) {
+            printf("Banco vazio! Cadastre palavras primeiro.\n");
+            return 1;
+        }
+
+        printf("Total de palavras carregadas: %d\n", n);
+
+        int indice = rand() % n;
+        jogar(banco[indice]);
+
+        liberar_banco(banco, n);
+    } else {
+        printf("Opcao invalida!\n");
+    }
+
+    return 0;
+}
+
